@@ -18,7 +18,7 @@ export default function MonitorView() {
 
     useEffect(() => {
         // Create socket connection
-        const socket = io('http://localhost:5000');
+        const socket = io(import.meta.env.VITE_API_URL || 'https://ai-interviewer-platform-rx6x.onrender.com');
         socketRef.current = socket;
 
         console.log("Monitor: Joining", sessionId);
