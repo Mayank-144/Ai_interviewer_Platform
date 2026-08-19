@@ -4,7 +4,6 @@ require('dotenv').config();
 
 // List of free models to try (fallback on rate limit)
 const FREE_MODELS = [
-    "google/gemini-2.0-flash-exp:free",
     "meta-llama/llama-3.2-3b-instruct:free",
     "qwen/qwen-2-7b-instruct:free",
     "mistralai/mistral-7b-instruct:free",
@@ -80,8 +79,8 @@ Generate your next interview question (different from any above):`
     } catch (error) {
         console.error("Error generating question:", error.message || error);
 
-        // On rate limit error, try next model
-        if (error.status === 429 || error.code === 429) {
+        // On rate limit or model error, try next model
+        if (error.status >= 400 || error.code >= 400) {
             currentModelIndex = (currentModelIndex + 1) % FREE_MODELS.length;
             const newModel = FREE_MODELS[currentModelIndex];
             console.log(`Rate limited! Switching to model: ${newModel}`);
@@ -229,8 +228,8 @@ Generate the interview report:`
     } catch (error) {
         console.error("Error generating report:", error.message);
 
-        // Try next model on rate limit
-        if (error.status === 429 || error.code === 429) {
+        // Try next model on rate limit or model error
+        if (error.status >= 400 || error.code >= 400) {
             currentModelIndex = (currentModelIndex + 1) % FREE_MODELS.length;
             chatModel = createChatModel(FREE_MODELS[currentModelIndex]);
             console.log(`Rate limited on report! Trying: ${FREE_MODELS[currentModelIndex]}`);
