@@ -25,11 +25,7 @@ const app = express();
 const server = http.createServer(app);
 const io = socketIo(server, {
     cors: {
-        origin: [
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-            "http://localhost:3000"
-        ], // Restrict to known frontend origins
+        origin: "*", // Allow all origins for the MVP
         methods: ["GET", "POST"]
     }
 });
