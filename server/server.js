@@ -33,7 +33,11 @@ const io = socketIo(server, {
 app.use(cors());
 app.use(express.json());
 
-// Health Check Route
+// Health Check Routes
+app.get('/', (req, res) => {
+    res.json({ message: 'AI Interviewer Server is running', status: 'ok' });
+});
+
 app.get('/api/health', (req, res) => {
     const state = mongoose.connection.readyState;
     const states = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };

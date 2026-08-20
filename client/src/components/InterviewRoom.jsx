@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import io from 'socket.io-client';
 import Peer from 'simple-peer';
+import { SOCKET_URL } from '../utils/apiConfig';
 
 export default function InterviewRoom() {
     const { sessionId } = useParams();
@@ -26,7 +27,7 @@ export default function InterviewRoom() {
 
     useEffect(() => {
         // Create socket connection
-        const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:5000');
+        const socket = io(SOCKET_URL);
         socketRef.current = socket;
 
         // 1. Join Room

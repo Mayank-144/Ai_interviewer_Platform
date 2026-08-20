@@ -18,7 +18,15 @@ const Login = () => {
             const from = location.state?.from || (user.role === 'hr' ? '/' : '/join');
             navigate(from, { replace: true });
         } catch (err) {
-            setError(err.response?.data?.error || 'Failed to login');
+            console.error('Login error:', err);
+            const serverError = err.response?.data?.error;
+            if (serverError) {
+                setError(serverError);
+            } else if (err.code === 'ERR_NETWORK' || !err.response) {
+                setError('Cannot connect to backend server. If using Render free tier, the server may be waking up (please wait 30-50s and retry) or VITE_API_URL is not configured.');
+            } else {
+                setError(err.message || 'Failed to login');
+            }
         }
     };
 

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
+import { API_BASE_URL } from '../utils/apiConfig';
 
 export default function Dashboard() {
     const { token, user } = useContext(AuthContext);
@@ -14,8 +15,7 @@ export default function Dashboard() {
         const fetchCandidates = async () => {
             try {
                 if (!token) return;
-                const apiBaseUrl = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL + '/api' : 'http://localhost:5000/api';
-                const res = await axios.get(`${apiBaseUrl}/sessions`, {
+                const res = await axios.get(`${API_BASE_URL}/sessions`, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
                 setCandidates(res.data);

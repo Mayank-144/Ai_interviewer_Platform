@@ -4,6 +4,7 @@ import io from 'socket.io-client';
 import Peer from 'simple-peer';
 import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
+import { API_BASE_URL, SOCKET_URL } from '../utils/apiConfig';
 
 // Report Display Component
 const ReportDisplay = ({ report }) => {
@@ -112,8 +113,7 @@ export default function MonitorView() {
     useEffect(() => {
         const fetchSession = async () => {
             try {
-                const apiBaseUrl = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL + '/api' : 'http://localhost:5000/api';
-                const res = await axios.get(`${apiBaseUrl}/sessions/${sessionId}`, {
+                const res = await axios.get(`${API_BASE_URL}/sessions/${sessionId}`, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
                 if (res.data.status === 'completed' && res.data.fullReport) {
@@ -130,7 +130,7 @@ export default function MonitorView() {
 
     useEffect(() => {
         // Create socket connection
-        const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:5000');
+        const socket = io(SOCKET_URL);
         socketRef.current = socket;
 
         console.log("Monitor: Joining", sessionId);
