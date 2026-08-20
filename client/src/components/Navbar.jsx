@@ -24,6 +24,14 @@ const Navbar = () => {
                         {user.role}
                     </span>
                 </div>
+                {user.role === 'hr' && (
+                    <button
+                        onClick={() => navigate('/dashboard')}
+                        className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors ml-4"
+                    >
+                        Dashboard
+                    </button>
+                )}
                 <button
                     onClick={handleLogout}
                     className="text-sm text-red-600 hover:text-red-800 font-medium transition-colors"

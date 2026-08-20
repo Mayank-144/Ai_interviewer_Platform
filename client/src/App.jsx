@@ -7,6 +7,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import Login from './components/Login';
 import Signup from './components/Signup';
 import Navbar from './components/Navbar';
+import Dashboard from './components/Dashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 
@@ -19,11 +20,16 @@ function App() {
                     <Routes>
                         <Route path="/login" element={<Login />} />
                         <Route path="/signup" element={<Signup />} />
-                        
+
                         {/* HR Protected Routes */}
                         <Route path="/" element={
                             <ProtectedRoute allowedRoles={['hr']}>
                                 <UploadResume />
+                            </ProtectedRoute>
+                        } />
+                        <Route path="/dashboard" element={
+                            <ProtectedRoute allowedRoles={['hr']}>
+                                <Dashboard />
                             </ProtectedRoute>
                         } />
                         <Route path="/monitor/:sessionId" element={
@@ -38,7 +44,7 @@ function App() {
                                 <InterviewRoom />
                             </ProtectedRoute>
                         } />
-                        
+
                         {/* Candidate Default Join View - to be built later, redirect to login for now */}
                         <Route path="/join" element={
                             <ProtectedRoute allowedRoles={['candidate']}>

@@ -17,6 +17,10 @@ const SessionSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
   },
+  overallScore: { type: Number, default: null },
+  recommendation: { type: String, default: "" },
+  reportSummary: { type: String, default: "" },
+  fullReport: { type: Object },
   createdAt: { type: Date, default: Date.now, index: true }
 });
 

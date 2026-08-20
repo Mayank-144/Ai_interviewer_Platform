@@ -1,7 +1,96 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import React, { useEffect, useRef, useState, useContext } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import io from 'socket.io-client';
 import Peer from 'simple-peer';
+import axios from 'axios';
+import { AuthContext } from '../context/AuthContext';
+
+// Report Display Component
+const ReportDisplay = ({ report }) => {
+    const navigate = useNavigate();
+
+    const getScoreColor = (score) => {
+        if (score >= 8) return 'text-emerald-400';
+        if (score >= 6) return 'text-yellow-400';
+        if (score >= 4) return 'text-orange-400';
+        return 'text-red-400';
+    };
+
+    const getRecommendationStyle = (rec) => {
+        if (rec === 'STRONG HIRE') return 'bg-gradient-to-r from-emerald-500 to-green-600';
+        if (rec === 'HIRE') return 'bg-gradient-to-r from-green-500 to-emerald-600';
+        if (rec === 'MAYBE') return 'bg-gradient-to-r from-yellow-500 to-orange-500';
+        return 'bg-gradient-to-r from-red-500 to-red-600';
+    };
+
+    return (
+        <div className="glass-card p-8 max-w-3xl mx-auto animate-fadeIn">
+            <div className="text-center mb-8">
+                <span className="text-5xl mb-4 block">📊</span>
+                <h2 className="text-3xl font-bold text-gradient">Interview Report</h2>
+            </div>
+
+            {/* Recommendation Badge */}
+            <div className="text-center mb-8">
+                <span className={`${getRecommendationStyle(report.recommendation)} text-white px-8 py-3 rounded-full text-xl font-bold inline-block shadow-lg`}>
+                    {report.recommendation}
+                </span>
+                <div className="mt-4">
+                    <span className={`text-6xl font-bold ${getScoreColor(report.overallScore)}`}>
+                        {report.overallScore}
+                    </span>
+                    <span className="text-2xl text-slate-400">/10</span>
+                </div>
+                <p className="text-slate-500 mt-1">Overall Score</p>
+            </div>
+
+            {/* Skill Scores */}
+            <div className="grid grid-cols-3 gap-4 mb-8">
+                {[
+                    { label: '💻 Technical', data: report.technicalSkills },
+                    { label: '💬 Communication', data: report.communication },
+                    { label: '🧠 Problem Solving', data: report.problemSolving }
+                ].map((skill, idx) => (
+                    <div key={idx} className="text-center p-4 rounded-xl" style={{ background: 'var(--bg-secondary)' }}>
+                        <p className="text-sm text-slate-400 mb-2">{skill.label}</p>
+                        <p className={`text-3xl font-bold ${getScoreColor(skill.data?.score)}`}>
+                            {skill.data?.score || 'N/A'}<span className="text-lg text-slate-500">/10</span>
+                        </p>
+                        <p className="text-xs text-slate-500 mt-2">{skill.data?.feedback}</p>
+                    </div>
+                ))}
+            </div>
+
+            {/* Strengths & Improvements */}
+            <div className="grid grid-cols-2 gap-6 mb-8">
+                <div className="p-4 rounded-xl" style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+                    <h4 className="font-bold text-emerald-400 mb-3 flex items-center gap-2">
+                        <span>✓</span> Strengths
+                    </h4>
+                    <ul className="text-sm space-y-2 text-slate-300">
+                        {report.strengths?.map((s, i) => <li key={i} className="flex items-start gap-2"><span className="text-emerald-500">•</span> {s}</li>)}
+                    </ul>
+                </div>
+                <div className="p-4 rounded-xl" style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.2)' }}>
+                    <h4 className="font-bold text-orange-400 mb-3 flex items-center gap-2">
+                        <span>⚠</span> Areas to Improve
+                    </h4>
+                    <ul className="text-sm space-y-2 text-slate-300">
+                        {report.areasForImprovement?.map((a, i) => <li key={i} className="flex items-start gap-2"><span className="text-orange-500">•</span> {a}</li>)}
+                    </ul>
+                </div>
+            </div>
+
+            {/* Summary */}
+            <div className="info-box mb-8">
+                <h4 className="font-bold mb-2 flex items-center gap-2">
+                    <span>📝</span> Summary
+                </h4>
+                <p className="text-sm text-slate-300 leading-relaxed">{report.summary}</p>
+            </div>
+        </div>
+    );
+};
 
 export default function MonitorView() {
     const { sessionId } = useParams();
@@ -10,15 +99,38 @@ export default function MonitorView() {
     const [report, setReport] = useState(null);
     const [isGeneratingReport, setIsGeneratingReport] = useState(false);
     const [isMuted, setIsMuted] = useState(false);
+    const [cheatingAlert, setCheatingAlert] = useState(null);
+    const [timeLeft, setTimeLeft] = useState(900);
+    const timerRef = useRef(null);
     const videoRef = useRef();
     const peerRef = useRef();
     const socketRef = useRef(null);
+    const { token } = useContext(AuthContext);
+    const navigate = useNavigate();
+
+    // Fetch session data on mount to see if it's already completed
+    useEffect(() => {
+        const fetchSession = async () => {
+            try {
+                const apiBaseUrl = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL + '/api' : 'http://localhost:5000/api';
+                const res = await axios.get(`${apiBaseUrl}/sessions/${sessionId}`, {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+                if (res.data.status === 'completed' && res.data.fullReport) {
+                    setReport(res.data.fullReport);
+                }
+            } catch (err) {
+                console.error("Failed to fetch session:", err);
+            }
+        };
+        if (token) fetchSession();
+    }, [sessionId, token]);
 
 
 
     useEffect(() => {
         // Create socket connection
-        const socket = io(import.meta.env.VITE_API_URL || 'https://ai-interviewer-platform-rx6x.onrender.com');
+        const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:5000');
         socketRef.current = socket;
 
         console.log("Monitor: Joining", sessionId);
@@ -104,6 +216,13 @@ export default function MonitorView() {
             setIsGeneratingReport(false);
         });
 
+        // Cheating Alert
+        socket.on('cheating-warning', (data) => {
+            console.warn("Cheating Warning:", data);
+            setCheatingAlert(data);
+            setTimeout(() => setCheatingAlert(null), 10000); // Hide after 10s
+        });
+
         return () => {
             socket.off('transcript');
             socket.off('signal');
@@ -111,10 +230,25 @@ export default function MonitorView() {
             socket.off('check-presence');
             socket.off('grade');
             socket.off('interview-report');
+            socket.off('cheating-warning');
             if (peerRef.current) peerRef.current.destroy();
             socket.disconnect();
         };
     }, [sessionId]);
+
+    // Timer Logic for Monitor
+    useEffect(() => {
+        timerRef.current = setInterval(() => {
+            setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+        return () => clearInterval(timerRef.current);
+    }, []);
+
+    const formatTime = (seconds) => {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    };
 
     const handleTerminateInterview = () => {
         if (!window.confirm('Are you sure you want to terminate this interview and generate the report?')) {
@@ -132,97 +266,7 @@ export default function MonitorView() {
         });
     };
 
-    // Report Display Component
-    const ReportDisplay = ({ report }) => {
-        const getScoreColor = (score) => {
-            if (score >= 8) return 'text-emerald-400';
-            if (score >= 6) return 'text-yellow-400';
-            if (score >= 4) return 'text-orange-400';
-            return 'text-red-400';
-        };
 
-        const getRecommendationStyle = (rec) => {
-            if (rec === 'STRONG HIRE') return 'bg-gradient-to-r from-emerald-500 to-green-600';
-            if (rec === 'HIRE') return 'bg-gradient-to-r from-green-500 to-emerald-600';
-            if (rec === 'MAYBE') return 'bg-gradient-to-r from-yellow-500 to-orange-500';
-            return 'bg-gradient-to-r from-red-500 to-red-600';
-        };
-
-        return (
-            <div className="glass-card p-8 max-w-3xl mx-auto animate-fadeIn">
-                <div className="text-center mb-8">
-                    <span className="text-5xl mb-4 block">📊</span>
-                    <h2 className="text-3xl font-bold text-gradient">Interview Report</h2>
-                </div>
-
-                {/* Recommendation Badge */}
-                <div className="text-center mb-8">
-                    <span className={`${getRecommendationStyle(report.recommendation)} text-white px-8 py-3 rounded-full text-xl font-bold inline-block shadow-lg`}>
-                        {report.recommendation}
-                    </span>
-                    <div className="mt-4">
-                        <span className={`text-6xl font-bold ${getScoreColor(report.overallScore)}`}>
-                            {report.overallScore}
-                        </span>
-                        <span className="text-2xl text-slate-400">/10</span>
-                    </div>
-                    <p className="text-slate-500 mt-1">Overall Score</p>
-                </div>
-
-                {/* Skill Scores */}
-                <div className="grid grid-cols-3 gap-4 mb-8">
-                    {[
-                        { label: '💻 Technical', data: report.technicalSkills },
-                        { label: '💬 Communication', data: report.communication },
-                        { label: '🧠 Problem Solving', data: report.problemSolving }
-                    ].map((skill, idx) => (
-                        <div key={idx} className="text-center p-4 rounded-xl" style={{ background: 'var(--bg-secondary)' }}>
-                            <p className="text-sm text-slate-400 mb-2">{skill.label}</p>
-                            <p className={`text-3xl font-bold ${getScoreColor(skill.data?.score)}`}>
-                                {skill.data?.score || 'N/A'}<span className="text-lg text-slate-500">/10</span>
-                            </p>
-                            <p className="text-xs text-slate-500 mt-2">{skill.data?.feedback}</p>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Strengths & Improvements */}
-                <div className="grid grid-cols-2 gap-6 mb-8">
-                    <div className="p-4 rounded-xl" style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-                        <h4 className="font-bold text-emerald-400 mb-3 flex items-center gap-2">
-                            <span>✓</span> Strengths
-                        </h4>
-                        <ul className="text-sm space-y-2 text-slate-300">
-                            {report.strengths?.map((s, i) => <li key={i} className="flex items-start gap-2"><span className="text-emerald-500">•</span> {s}</li>)}
-                        </ul>
-                    </div>
-                    <div className="p-4 rounded-xl" style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.2)' }}>
-                        <h4 className="font-bold text-orange-400 mb-3 flex items-center gap-2">
-                            <span>⚠</span> Areas to Improve
-                        </h4>
-                        <ul className="text-sm space-y-2 text-slate-300">
-                            {report.areasForImprovement?.map((a, i) => <li key={i} className="flex items-start gap-2"><span className="text-orange-500">•</span> {a}</li>)}
-                        </ul>
-                    </div>
-                </div>
-
-                {/* Summary */}
-                <div className="info-box mb-8">
-                    <h4 className="font-bold mb-2 flex items-center gap-2">
-                        <span>📝</span> Summary
-                    </h4>
-                    <p className="text-sm text-slate-300 leading-relaxed">{report.summary}</p>
-                </div>
-
-                <button
-                    onClick={() => window.location.href = '/'}
-                    className="btn btn-primary w-full py-3"
-                >
-                    ← Back to Home
-                </button>
-            </div>
-        );
-    };
 
     // Show Report if generated
     if (report) {
@@ -258,8 +302,28 @@ export default function MonitorView() {
             </div>
 
             {/* Transcript Panel */}
-            <div className="w-1/3 p-6 transcript-panel flex flex-col">
+            <div className="w-1/3 p-6 transcript-panel flex flex-col relative">
+
+                {/* Cheating Alert Toast */}
+                {cheatingAlert && (
+                    <div className="absolute top-4 right-4 left-4 z-50 bg-red-600 text-white p-4 rounded-lg shadow-2xl flex items-start gap-3 animate-bounce">
+                        <span className="text-2xl">⚠️</span>
+                        <div>
+                            <h4 className="font-bold">Cheating Warning</h4>
+                            <p className="text-sm">{cheatingAlert.message}</p>
+                            <p className="text-xs opacity-75 mt-1">{new Date(cheatingAlert.timestamp).toLocaleTimeString()}</p>
+                        </div>
+                    </div>
+                )}
+
                 <div className="mb-4">
+                    <div className="flex justify-between items-center bg-slate-800 p-3 rounded-lg mb-4 border border-slate-700">
+                        <span className="font-semibold text-slate-300">Interview Timer</span>
+                        <span className={`text-xl font-bold tracking-wider ${timeLeft <= 300 ? 'text-red-400 animate-pulse' : 'text-emerald-400'}`}>
+                            {formatTime(timeLeft)}
+                        </span>
+                    </div>
+
                     <h3 className="text-xl font-bold text-center flex items-center justify-center gap-2">
                         <span>📝</span>
                         Live Transcript

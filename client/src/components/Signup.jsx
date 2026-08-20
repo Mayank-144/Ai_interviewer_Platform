@@ -17,7 +17,7 @@ const Signup = () => {
         e.preventDefault();
         try {
             await register(name, email, password, role);
-            
+
             const from = location.state?.from || (role === 'hr' ? '/' : '/join');
             navigate(from, { replace: true });
         } catch (err) {

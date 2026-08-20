@@ -115,6 +115,40 @@ app.post('/api/upload', protect, authorize('hr'), upload.single('resume'), async
     }
 });
 
+// Dashboard: Get HR's sessions
+app.get('/api/sessions', protect, authorize('hr'), async (req, res) => {
+    try {
+        if (!dbConnected) {
+            const hrSessions = Object.values(memoryStore.sessions).filter(s => String(s.hrId) === String(req.user._id));
+            return res.json(hrSessions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+        }
+        
+        const sessions = await Session.find({ hrId: req.user._id }).sort({ createdAt: -1 });
+        res.json(sessions);
+    } catch (error) {
+        console.error('Fetch Sessions Error:', error);
+        res.status(500).json({ error: 'Failed to fetch sessions' });
+    }
+});
+
+// Dashboard: Get single session
+app.get('/api/sessions/:id', protect, authorize('hr'), async (req, res) => {
+    try {
+        if (!dbConnected) {
+            const session = memoryStore.sessions[req.params.id];
+            if (!session) return res.status(404).json({ error: 'Session not found' });
+            return res.json(session);
+        }
+        
+        const session = await Session.findById(req.params.id);
+        if (!session) return res.status(404).json({ error: 'Session not found' });
+        res.json(session);
+    } catch (error) {
+        console.error('Fetch Session Error:', error);
+        res.status(500).json({ error: 'Failed to fetch session' });
+    }
+});
+
 // Socket.io Logic
 const { generateNextQuestion, gradeResponse, generateInterviewReport } = require('./services/aiService');
 
@@ -173,6 +207,16 @@ io.on('connection', (socket) => {
         });
     });
 
+    // Cheating / Tab Switch Warning
+    socket.on('tab-switch-warning', (data) => {
+        const { sessionId, timestamp } = data;
+        io.to(`${sessionId}-monitor`).emit('cheating-warning', {
+            sessionId,
+            timestamp,
+            message: "Candidate switched tabs or left the interview window"
+        });
+    });
+
     // Speech / AI Loop
     socket.on('candidate-speech', async (data) => {
         const { sessionId, text, history } = data; // history passed from client for simplicity in MVP
@@ -215,7 +259,7 @@ io.on('connection', (socket) => {
             // 3. Emit AI Response
             io.to(sessionId).emit('ai-response', { text: aiQuestion });
             io.to(sessionId).emit('transcript', { role: 'ai', content: aiQuestion });
-            
+
             // Save AI Interaction to DB
             if (dbConnected && isValidObjectId(sessionId)) {
                 try {
@@ -232,7 +276,7 @@ io.on('connection', (socket) => {
             // Auto-terminate interview if AI says conclusion phrase
             if (aiQuestion.includes("That concludes our interview")) {
                 console.log(`Auto-terminating interview for session: ${sessionId}`);
-                
+
                 // Get resume text
                 let resumeContext = "Candidate Resume";
                 try {
@@ -253,9 +297,26 @@ io.on('connection', (socket) => {
                     const report = await generateInterviewReport(fullHistory, resumeContext);
                     socket.emit('interview-report', report); // to candidate (though UI might not show it)
                     io.to(`${sessionId}-monitor`).emit('interview-report', report);
-                    
+
                     io.to(sessionId).emit('interview-ended', { message: 'Interview has been automatically concluded.' });
-                } catch(err) {
+
+                    // Update session in DB with final results
+                    if (dbConnected && isValidObjectId(sessionId)) {
+                        await Session.findByIdAndUpdate(sessionId, {
+                            overallScore: report.overallScore,
+                            recommendation: report.recommendation,
+                            reportSummary: report.summary,
+                            fullReport: report,
+                            status: 'completed'
+                        });
+                    } else if (!dbConnected && memoryStore.sessions[sessionId]) {
+                        memoryStore.sessions[sessionId].overallScore = report.overallScore;
+                        memoryStore.sessions[sessionId].recommendation = report.recommendation;
+                        memoryStore.sessions[sessionId].reportSummary = report.summary;
+                        memoryStore.sessions[sessionId].fullReport = report;
+                        memoryStore.sessions[sessionId].status = 'completed';
+                    }
+                } catch (err) {
                     console.error("Error auto-generating report:", err);
                 }
             }
@@ -269,7 +330,7 @@ io.on('connection', (socket) => {
                     gradeResponse(lastAiMsg.content, text).then(async score => {
                         console.log(`Graded answer: ${score.score}/10`);
                         io.to(`${sessionId}-monitor`).emit('grade', { score: score.score });
-                        
+
                         // Update candidate interaction with score
                         if (dbConnected && isValidObjectId(sessionId)) {
                             try {
@@ -325,6 +386,27 @@ io.on('connection', (socket) => {
             // Notify candidate that interview ended
             io.to(sessionId).emit('interview-ended', { message: 'Interview has been terminated by the interviewer.' });
 
+            // Update session in DB with final results
+            try {
+                if (dbConnected && isValidObjectId(sessionId)) {
+                    await Session.findByIdAndUpdate(sessionId, {
+                        overallScore: report.overallScore,
+                        recommendation: report.recommendation,
+                        reportSummary: report.summary,
+                        fullReport: report,
+                        status: 'completed'
+                    });
+                } else if (!dbConnected && memoryStore.sessions[sessionId]) {
+                    memoryStore.sessions[sessionId].overallScore = report.overallScore;
+                    memoryStore.sessions[sessionId].recommendation = report.recommendation;
+                    memoryStore.sessions[sessionId].reportSummary = report.summary;
+                    memoryStore.sessions[sessionId].fullReport = report;
+                    memoryStore.sessions[sessionId].status = 'completed';
+                }
+            } catch (updateErr) {
+                console.error("Failed to update session with report:", updateErr);
+            }
+
         } catch (err) {
             console.error("Error generating report:", err);
             socket.emit('interview-report', {
@@ -343,7 +425,7 @@ const startServer = async () => {
     try {
         console.log(`⏳ Attempting to connect to MongoDB...`);
         // Try to connect, but don't crash if it fails
-        await mongoose.connect(MONGO_URI, { 
+        await mongoose.connect(MONGO_URI, {
             family: 4,
             serverSelectionTimeoutMS: 5000 // Timeout early
         });

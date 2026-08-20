@@ -13,6 +13,8 @@ export default function InterviewRoom() {
     const [fatalError, setFatalError] = useState(null);
     const [interviewEnded, setInterviewEnded] = useState(false);
     const [useLocalSpeech, setUseLocalSpeech] = useState(false);
+    const [timeLeft, setTimeLeft] = useState(900); // 15 minutes = 900 seconds
+    const timerRef = useRef(null);
 
     const videoRef = useRef();
     const peerRef = useRef();
@@ -24,11 +26,23 @@ export default function InterviewRoom() {
 
     useEffect(() => {
         // Create socket connection
-        const socket = io(import.meta.env.VITE_API_URL || 'https://ai-interviewer-platform-rx6x.onrender.com');
+        const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:5000');
         socketRef.current = socket;
 
         // 1. Join Room
         socket.emit('join-interview', sessionId);
+
+        // Tab Visibility Tracking
+        const handleVisibilityChange = () => {
+            if (document.hidden) {
+                console.warn('Tab switched! Emitting warning.');
+                socket.emit('tab-switch-warning', {
+                    sessionId,
+                    timestamp: new Date().toISOString()
+                });
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
 
         // 2. Setup Socket Listeners IMMEDIATELY to avoid race conditions
         socket.on('monitor-connected', () => {
@@ -141,6 +155,7 @@ export default function InterviewRoom() {
         // For now user can say "Hello" to start.
 
         return () => {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
             socket.off('ai-response');
             socket.off('signal');
             socket.off('monitor-connected');
@@ -149,6 +164,49 @@ export default function InterviewRoom() {
             socket.disconnect();
         };
     }, [sessionId]);
+
+    // Timer Logic
+    useEffect(() => {
+        if (interviewEnded) return;
+
+        timerRef.current = setInterval(() => {
+            setTimeLeft((prev) => {
+                if (prev <= 1) {
+                    clearInterval(timerRef.current);
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+
+        return () => {
+            if (timerRef.current) clearInterval(timerRef.current);
+        };
+    }, [interviewEnded]);
+
+    // Auto-terminate when timer reaches 0
+    useEffect(() => {
+        if (timeLeft === 0 && !interviewEnded && socketRef.current) {
+            console.log("Timer reached 0, terminating interview.");
+            setInterviewEnded(true);
+            socketRef.current.emit('terminate-interview', {
+                sessionId,
+                history: messages.map(m => ({ role: m.role, content: m.content }))
+            });
+        }
+    }, [timeLeft, interviewEnded, messages, sessionId]);
+
+    const formatTime = (seconds) => {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    };
+
+    const getTimerColor = () => {
+        if (timeLeft <= 60) return 'text-red-500 animate-pulse font-bold';
+        if (timeLeft <= 300) return 'text-orange-500 font-semibold';
+        return 'text-emerald-400';
+    };
 
     // Web Speech API Recognition (Browser Native - No Model Download)
     const recognitionRef = useRef(null);
@@ -274,9 +332,9 @@ export default function InterviewRoom() {
                     setStatus('Ready - Click Start Recording');
                 }
             } else if (e.data.type === 'init-error' || e.data.type === 'error') {
-                 console.error("Worker Error:", e.data.data);
-                 setStatus(`Local Speech Error: ${e.data.data}`);
-                 setIsProcessing(false);
+                console.error("Worker Error:", e.data.data);
+                setStatus(`Local Speech Error: ${e.data.data}`);
+                setIsProcessing(false);
             }
         };
 
@@ -361,38 +419,38 @@ export default function InterviewRoom() {
         if (useLocalSpeech || !recognitionRef.current) {
             // Local fallback logic
             if (isListening) {
-                 if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-                     mediaRecorderRef.current.stop();
-                 }
-                 setIsListening(false);
-                 setStatus('Processing Speech...');
-                 setIsProcessing(true);
+                if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+                    mediaRecorderRef.current.stop();
+                }
+                setIsListening(false);
+                setStatus('Processing Speech...');
+                setIsProcessing(true);
             } else {
-                 try {
-                     if (!mediaRecorderRef.current) {
-                         mediaRecorderRef.current = new MediaRecorder(streamRef.current);
-                         mediaRecorderRef.current.ondataavailable = (e) => chunksRef.current.push(e.data);
-                         mediaRecorderRef.current.onstop = async () => {
-                             const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
-                             chunksRef.current = [];
-                             
-                             const arrayBuffer = await blob.arrayBuffer();
-                             const audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-                             const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-                             const audioData = audioBuffer.getChannelData(0);
-                             
-                             if (workerRef.current) {
-                                 workerRef.current.postMessage({ type: 'transcribe', audio: audioData });
-                             }
-                         };
-                     }
-                     mediaRecorderRef.current.start();
-                     setIsListening(true);
-                     setStatus('Listening (Local AI)... Speak now and click Stop when done.');
-                 } catch (err) {
-                     console.error(err);
-                     setStatus("Failed to start local recording");
-                 }
+                try {
+                    if (!mediaRecorderRef.current) {
+                        mediaRecorderRef.current = new MediaRecorder(streamRef.current);
+                        mediaRecorderRef.current.ondataavailable = (e) => chunksRef.current.push(e.data);
+                        mediaRecorderRef.current.onstop = async () => {
+                            const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+                            chunksRef.current = [];
+
+                            const arrayBuffer = await blob.arrayBuffer();
+                            const audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+                            const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+                            const audioData = audioBuffer.getChannelData(0);
+
+                            if (workerRef.current) {
+                                workerRef.current.postMessage({ type: 'transcribe', audio: audioData });
+                            }
+                        };
+                    }
+                    mediaRecorderRef.current.start();
+                    setIsListening(true);
+                    setStatus('Listening (Local AI)... Speak now and click Stop when done.');
+                } catch (err) {
+                    console.error(err);
+                    setStatus("Failed to start local recording");
+                }
             }
             return;
         }
@@ -597,6 +655,14 @@ export default function InterviewRoom() {
                             <span className="badge badge-success text-xs">In Progress</span>
                         </div>
                     </div>
+
+                    {/* Timer Display */}
+                    <div className="glass-card px-6 py-2 flex items-center justify-center">
+                        <div className={`text-2xl tracking-wider ${getTimerColor()}`}>
+                            ⏱ {formatTime(timeLeft)}
+                        </div>
+                    </div>
+
                     <div className="glass-card px-4 py-2 flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
                             🤖

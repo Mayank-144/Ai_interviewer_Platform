@@ -13,6 +13,7 @@ An AI-powered interview platform that conducts automated technical interviews wi
 - **🤖 AI Interviewer** - Generates contextual questions based on resume and conversation
 - **📊 AI Report Generation** - Comprehensive candidate evaluation upon interview termination
 - **🔊 Text-to-Speech** - AI responses are spoken aloud to the candidate
+- **🎨 Premium UI/UX** - Clean, minimal, human-designed SaaS interface with a warm neutral and violet palette
 
 ## 🏗️ Tech Stack
 
@@ -163,6 +164,22 @@ The system automatically rotates through free AI models if rate limited:
 | Video not showing | Ensure both candidate and monitor are connected |
 | AI not responding | Check OpenRouter API key and rate limits |
 | MongoDB error | App will use in-memory storage as fallback |
+
+## 🚀 Deployment
+
+### Deploying the Backend (Render / Heroku)
+1. Push your code to GitHub.
+2. Create a new **Web Service** on [Render](https://render.com/).
+3. Connect your GitHub repository.
+4. Set the Root Directory to `server` (or leave blank and use the start command `cd server && npm install && npm start`).
+5. Add your Environment Variables (`OPENROUTER_API_KEY`, `MONGODB_URI`).
+
+### Deploying the Frontend (Vercel / Netlify)
+1. Create a new Project on [Vercel](https://vercel.com/) or [Netlify](https://netlify.com/).
+2. Connect your GitHub repository.
+3. Set the **Root Directory** to `client`.
+4. The Build Command should be `npm run build` and Output Directory `dist`.
+5. Add the Environment Variable `VITE_API_URL` pointing to your deployed backend URL (e.g., `https://your-backend-app.onrender.com`).
 
 ## 📝 License
 

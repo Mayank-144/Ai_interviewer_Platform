@@ -18,10 +18,10 @@ export default function UploadResume() {
         formData.append('resume', file);
 
         try {
-            const res = await axios.post(`${import.meta.env.VITE_API_URL || 'https://ai-interviewer-platform-rx6x.onrender.com'}/api/upload`, formData, {
-                headers: { 
+            const res = await axios.post(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload`, formData, {
+                headers: {
                     'Content-Type': 'multipart/form-data',
-                    'Authorization': `Bearer ${token}` 
+                    'Authorization': `Bearer ${token}`
                 }
             });
             setLink(res.data.inviteLink);
